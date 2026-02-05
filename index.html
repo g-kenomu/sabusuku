@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 
-// サンプルデータを空にしました
+// 初期データは空にする
 const INITIAL_DATA = [];
 
 // アイコンライブラリを使わず、絵文字で代用して確実に表示させる
@@ -29,12 +29,18 @@ const IconTrendingUp = () => (
 const IconAlert = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
 );
+const IconRefresh = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+);
 
 export default function App() {
+  // 安全にデータを読み込む
   const [subs, setSubs] = useState(() => {
     try {
       const saved = localStorage.getItem('sub-manage-data');
-      return saved ? JSON.parse(saved) : INITIAL_DATA;
+      const parsed = saved ? JSON.parse(saved) : INITIAL_DATA;
+      // 配列でない場合は初期化
+      return Array.isArray(parsed) ? parsed : INITIAL_DATA;
     } catch (e) {
       return INITIAL_DATA;
     }
@@ -43,40 +49,64 @@ export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
 
+  // 日付の初期値を今日に設定（YYYY-MM-DD形式）
+  const getTodayString = () => {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = (`0${d.getMonth() + 1}`).slice(-2);
+    const day = (`0${d.getDate()}`).slice(-2);
+    return `${year}-${month}-${day}`;
+  };
+
   const [formData, setFormData] = useState({
     name: '',
     price: '',
     cycle: 'monthly',
     category: 'entertainment',
-    nextPayment: new Date().toISOString().split('T')[0]
+    nextPayment: getTodayString()
   });
 
   useEffect(() => {
     localStorage.setItem('sub-manage-data', JSON.stringify(subs));
   }, [subs]);
 
+  // 安全な計算ロジック
   const totalMonthly = subs.reduce((acc, cur) => {
-    return acc + (cur.cycle === 'monthly' ? Number(cur.price) : Number(cur.price) / 12);
+    const price = Number(cur.price) || 0; // 数値でない場合は0
+    return acc + (cur.cycle === 'monthly' ? price : price / 12);
   }, 0);
 
   const totalYearly = totalMonthly * 12;
 
+  // 日付計算ロジック（時差ボケ防止版）
   const calculateDaysLeft = (nextPaymentDateStr) => {
-      const today = new Date();
-      const targetDate = new Date(nextPaymentDateStr);
+      if (!nextPaymentDateStr) return 0;
       
-      // 日付部分だけを取得して比較
+      const today = new Date();
+      // 時間をリセットして日付のみ比較
+      today.setHours(0, 0, 0, 0);
+      
+      const targetDate = new Date(nextPaymentDateStr);
+      targetDate.setHours(0, 0, 0, 0);
+      
+      // 無効な日付の場合は0を返す
+      if (isNaN(targetDate.getTime())) return 0;
+
       const todayDay = today.getDate();
       const targetDay = targetDate.getDate();
       
+      // 今月まだ支払日が来ていない場合
       if (targetDay > todayDay) {
           return targetDay - todayDay;
-      } else if (targetDay === todayDay) {
+      } 
+      // 今日が支払日
+      else if (targetDay === todayDay) {
           return 0;
-      } else {
-          // 月末日を取得して計算
-          const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-          return (daysInMonth - todayDay) + targetDay;
+      } 
+      // 今月の支払日は過ぎた → 来月の支払日までの日数
+      else {
+          const daysInCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+          return (daysInCurrentMonth - todayDay) + targetDay;
       }
   };
 
@@ -100,7 +130,7 @@ export default function App() {
       price: '',
       cycle: 'monthly',
       category: 'entertainment',
-      nextPayment: new Date().toISOString().split('T')[0]
+      nextPayment: getTodayString()
     });
   };
 
@@ -110,19 +140,31 @@ export default function App() {
       setDeleteTargetId(null);
     }
   };
+  
+  // データ全リセット機能
+  const handleReset = () => {
+      if(confirm("本当に全てのデータを消去してリセットしますか？")) {
+          setSubs([]);
+          localStorage.removeItem('sub-manage-data');
+      }
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-20">
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-24 w-full">
       
       {/* ヘッダー */}
-      <header className="bg-white px-6 py-5 shadow-sm sticky top-0 z-10 flex justify-between items-center">
+      <header className="bg-white px-6 py-4 shadow-sm sticky top-0 z-10 flex justify-between items-center">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">SubManager</h1>
           <p className="text-xs text-slate-500">固定費を見直して貯金を増やす</p>
         </div>
-        <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center border border-slate-200">
-          <span className="text-sm">💸</span>
-        </div>
+        <button 
+            onClick={handleReset}
+            className="p-2 text-xs text-slate-400 bg-slate-100 rounded hover:bg-red-50 hover:text-red-500 transition-colors flex items-center gap-1"
+            title="データをリセット"
+        >
+          <IconRefresh /> リセット
+        </button>
       </header>
 
       <main className="max-w-md mx-auto p-4 space-y-6">
@@ -136,7 +178,7 @@ export default function App() {
                 ¥{Math.round(totalMonthly).toLocaleString()}
               </h2>
             </div>
-            <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+            <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm text-white">
               <IconTrendingUp />
             </div>
           </div>
@@ -177,7 +219,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <p className="font-bold text-slate-900">¥{sub.price.toLocaleString()}</p>
+                  <p className="font-bold text-slate-900">¥{(Number(sub.price) || 0).toLocaleString()}</p>
                   <button 
                     onClick={() => setDeleteTargetId(sub.id)}
                     className="text-slate-400 hover:text-red-500 p-2 rounded-full hover:bg-red-50 transition-colors"
@@ -217,10 +259,10 @@ export default function App() {
       {/* 追加モーダル */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4 transition-opacity">
-          <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 fade-in duration-200">
+          <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 fade-in duration-200 border border-slate-100">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-lg font-bold">新規追加</h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-2 bg-slate-100 rounded-full text-slate-500">
+              <button onClick={() => setIsModalOpen(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200">
                 <IconX />
               </button>
             </div>
@@ -301,7 +343,7 @@ export default function App() {
 
               <button 
                 type="submit" 
-                className="w-full bg-indigo-600 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 mt-4 active:scale-[0.98] transition-transform"
+                className="w-full bg-indigo-600 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 mt-4 active:scale-[0.98] transition-transform hover:bg-indigo-700"
               >
                 登録する
               </button>
@@ -313,10 +355,12 @@ export default function App() {
       {/* 削除確認モーダル */}
       {deleteTargetId && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-opacity">
-          <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
             <div className="flex flex-col items-center text-center mb-4">
                 <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mb-3">
-                    <IconAlert />
+                    <div className="text-red-500">
+                        <IconAlert />
+                    </div>
                 </div>
                 <h3 className="text-lg font-bold text-slate-800">本当に削除しますか？</h3>
                 <p className="text-slate-500 text-sm mt-1">この操作は取り消せません。</p>
