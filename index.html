@@ -37,11 +37,12 @@ export default function App() {
   // 安全にデータを読み込む
   const [subs, setSubs] = useState(() => {
     try {
+      if (typeof window === 'undefined') return INITIAL_DATA;
       const saved = localStorage.getItem('sub-manage-data');
       const parsed = saved ? JSON.parse(saved) : INITIAL_DATA;
-      // 配列でない場合は初期化
       return Array.isArray(parsed) ? parsed : INITIAL_DATA;
     } catch (e) {
+      console.error("Data load error:", e);
       return INITIAL_DATA;
     }
   });
@@ -67,46 +68,52 @@ export default function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem('sub-manage-data', JSON.stringify(subs));
+    try {
+      localStorage.setItem('sub-manage-data', JSON.stringify(subs));
+    } catch (e) {
+      console.error("Save error:", e);
+    }
   }, [subs]);
 
-  // 安全な計算ロジック
+  // 安全な計算ロジック（数値変換を厳密に）
   const totalMonthly = subs.reduce((acc, cur) => {
-    const price = Number(cur.price) || 0; // 数値でない場合は0
-    return acc + (cur.cycle === 'monthly' ? price : price / 12);
+    const price = parseInt(cur.price, 10);
+    if (isNaN(price)) return acc;
+    return acc + (cur.cycle === 'monthly' ? price : Math.floor(price / 12));
   }, 0);
 
   const totalYearly = totalMonthly * 12;
 
-  // 日付計算ロジック（時差ボケ防止版）
+  // 日付計算ロジック（文字列分解方式で時差ボケ防止）
   const calculateDaysLeft = (nextPaymentDateStr) => {
       if (!nextPaymentDateStr) return 0;
       
-      const today = new Date();
-      // 時間をリセットして日付のみ比較
-      today.setHours(0, 0, 0, 0);
-      
-      const targetDate = new Date(nextPaymentDateStr);
-      targetDate.setHours(0, 0, 0, 0);
-      
-      // 無効な日付の場合は0を返す
-      if (isNaN(targetDate.getTime())) return 0;
+      try {
+        const today = new Date();
+        // 今日の日付 (ローカル時間)
+        const currentYear = today.getFullYear();
+        const currentMonth = today.getMonth() + 1; // 1-12
+        const currentDay = today.getDate();
 
-      const todayDay = today.getDate();
-      const targetDay = targetDate.getDate();
-      
-      // 今月まだ支払日が来ていない場合
-      if (targetDay > todayDay) {
-          return targetDay - todayDay;
-      } 
-      // 今日が支払日
-      else if (targetDay === todayDay) {
-          return 0;
-      } 
-      // 今月の支払日は過ぎた → 来月の支払日までの日数
-      else {
-          const daysInCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-          return (daysInCurrentMonth - todayDay) + targetDay;
+        // 目標日付を分解して数値化 (YYYY-MM-DD)
+        const parts = nextPaymentDateStr.split('-');
+        if (parts.length !== 3) return 0;
+        
+        const targetDay = parseInt(parts[2], 10);
+        
+        // 単純比較
+        if (targetDay > currentDay) {
+            return targetDay - currentDay;
+        } else if (targetDay === currentDay) {
+            return 0;
+        } else {
+            // 月またぎの計算: 今月の日数 - 今日 + 目標日
+            // 例: 今月30日まで。今日28日。目標5日。 (30-28) + 5 = 7日後
+            const daysInCurrentMonth = new Date(currentYear, currentMonth, 0).getDate();
+            return (daysInCurrentMonth - currentDay) + targetDay;
+        }
+      } catch (e) {
+        return 0;
       }
   };
 
@@ -143,14 +150,14 @@ export default function App() {
   
   // データ全リセット機能
   const handleReset = () => {
-      if(confirm("本当に全てのデータを消去してリセットしますか？")) {
+      if(window.confirm("本当に全てのデータを消去してリセットしますか？")) {
           setSubs([]);
           localStorage.removeItem('sub-manage-data');
       }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-24 w-full">
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-24 w-full relative">
       
       {/* ヘッダー */}
       <header className="bg-white px-6 py-4 shadow-sm sticky top-0 z-10 flex justify-between items-center">
@@ -258,11 +265,11 @@ export default function App() {
 
       {/* 追加モーダル */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4 transition-opacity">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4 transition-opacity" style={{zIndex: 9999}}>
           <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 fade-in duration-200 border border-slate-100">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-lg font-bold">新規追加</h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200">
+              <button onClick={() => setIsModalOpen(false)} type="button" className="p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200">
                 <IconX />
               </button>
             </div>
@@ -287,6 +294,7 @@ export default function App() {
                   <input 
                     required
                     type="number" 
+                    min="0"
                     className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     placeholder="1000"
                     value={formData.price}
@@ -354,7 +362,7 @@ export default function App() {
 
       {/* 削除確認モーダル */}
       {deleteTargetId && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-opacity">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-opacity" style={{zIndex: 9999}}>
           <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200 border border-slate-100">
             <div className="flex flex-col items-center text-center mb-4">
                 <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mb-3">
