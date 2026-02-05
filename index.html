@@ -1,0 +1,354 @@
+﻿<!DOCTYPE html>
+
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="utf-8" />
+    <title></title>
+</head>
+<body>
+
+</body>
+</html>
+import React, { useState, useEffect } from 'react';
+import { 
+  Plus, 
+  Trash2, 
+  CreditCard, 
+  Calendar, 
+  TrendingUp, 
+  Music, 
+  Video, 
+  Zap, 
+  ShoppingBag, 
+  Briefcase, 
+  MoreHorizontal,
+  X,
+  AlertTriangle
+} from 'lucide-react';
+
+// サンプルデータを空にしました
+const INITIAL_DATA = [];
+
+const CATEGORIES = {
+  entertainment: { label: 'エンタメ', icon: Video, color: 'bg-purple-100 text-purple-600' },
+  music: { label: '音楽', icon: Music, color: 'bg-pink-100 text-pink-600' },
+  utility: { label: 'インフラ', icon: Zap, color: 'bg-yellow-100 text-yellow-600' },
+  shopping: { label: '買い物', icon: ShoppingBag, color: 'bg-blue-100 text-blue-600' },
+  work: { label: '仕事・学習', icon: Briefcase, color: 'bg-gray-100 text-gray-600' },
+  other: { label: 'その他', icon: CreditCard, color: 'bg-green-100 text-green-600' },
+};
+
+export default function App() {
+  const [subs, setSubs] = useState(() => {
+    const saved = localStorage.getItem('sub-manage-data');
+    return saved ? JSON.parse(saved) : INITIAL_DATA;
+  });
+  
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState(null); // 削除対象のIDを保持
+
+  const [formData, setFormData] = useState({
+    name: '',
+    price: '',
+    cycle: 'monthly',
+    category: 'entertainment',
+    nextPayment: new Date().toISOString().split('T')[0]
+  });
+
+  // データ保存
+  useEffect(() => {
+    localStorage.setItem('sub-manage-data', JSON.stringify(subs));
+  }, [subs]);
+
+  // 計算ロジック
+  const totalMonthly = subs.reduce((acc, cur) => {
+    return acc + (cur.cycle === 'monthly' ? Number(cur.price) : Number(cur.price) / 12);
+  }, 0);
+
+  const totalYearly = totalMonthly * 12;
+
+  // 表示用の「あとX日」ロジック
+  const calculateDaysLeft = (nextPaymentDateStr) => {
+      const today = new Date();
+      const targetDate = new Date(nextPaymentDateStr);
+      const targetDay = targetDate.getDate();
+      
+      const currentDay = today.getDate();
+      
+      if (targetDay > currentDay) {
+          return targetDay - currentDay;
+      } 
+      else if (targetDay === currentDay) {
+          return 0;
+      }
+      else {
+          const daysInThisMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+          return (daysInThisMonth - currentDay) + targetDay;
+      }
+  };
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!formData.name || !formData.price) return;
+    
+    const newSub = {
+      id: Date.now(),
+      name: formData.name,
+      price: Number(formData.price),
+      cycle: formData.cycle,
+      category: formData.category,
+      nextPayment: formData.nextPayment
+    };
+
+    setSubs([...subs, newSub]);
+    setIsModalOpen(false);
+    setFormData({
+      name: '',
+      price: '',
+      cycle: 'monthly',
+      category: 'entertainment',
+      nextPayment: new Date().toISOString().split('T')[0]
+    });
+  };
+
+  // 削除実行関数
+  const executeDelete = () => {
+    if (deleteTargetId) {
+      setSubs(subs.filter(s => s.id !== deleteTargetId));
+      setDeleteTargetId(null);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-20">
+      
+      {/* ヘッダー */}
+      <header className="bg-white px-6 py-5 shadow-sm sticky top-0 z-10 flex justify-between items-center">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">SubManager</h1>
+          <p className="text-xs text-slate-500">固定費を見直して貯金を増やす</p>
+        </div>
+        <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">
+          <span className="text-xs font-bold">SM</span>
+        </div>
+      </header>
+
+      <main className="max-w-md mx-auto p-4 space-y-6">
+        
+        {/* ダッシュボードカード */}
+        <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl p-6 text-white shadow-lg shadow-indigo-200">
+          <div className="flex justify-between items-start mb-4">
+            <div>
+              <p className="text-indigo-200 text-sm font-medium mb-1">月額固定費</p>
+              <h2 className="text-4xl font-bold tracking-tighter">
+                ¥{Math.round(totalMonthly).toLocaleString()}
+              </h2>
+            </div>
+            <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+              <TrendingUp size={20} className="text-white" />
+            </div>
+          </div>
+          
+          <div className="pt-4 border-t border-white/10 flex justify-between items-center text-sm">
+            <span className="text-indigo-200">年間換算</span>
+            <span className="font-semibold text-white">¥{Math.round(totalYearly).toLocaleString()}</span>
+          </div>
+        </div>
+
+        {/* リスト表示 */}
+        <div className="space-y-3">
+          <div className="flex justify-between items-end px-1">
+            <h3 className="font-bold text-slate-700">登録済みサブスク</h3>
+            <span className="text-xs text-slate-400">{subs.length} 件のサービス</span>
+          </div>
+
+          {subs.map((sub) => {
+            const CatIcon = CATEGORIES[sub.category]?.icon || CreditCard;
+            const daysLeft = calculateDaysLeft(sub.nextPayment);
+            
+            return (
+              <div key={sub.id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between group active:scale-[0.98] transition-transform">
+                <div className="flex items-center gap-4">
+                  <div className={`w-12 h-12 rounded-full ${CATEGORIES[sub.category]?.color || 'bg-gray-100'} flex items-center justify-center flex-shrink-0`}>
+                    <CatIcon size={20} />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-slate-800">{sub.name}</h4>
+                    <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                      <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">
+                        {sub.cycle === 'monthly' ? '月額' : '年額'}
+                      </span>
+                      <span className={`${daysLeft <= 3 ? 'text-red-500 font-bold' : ''}`}>
+                        {daysLeft === 0 ? '今日更新' : `あと${daysLeft}日`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <p className="font-bold text-slate-900">¥{sub.price.toLocaleString()}</p>
+                  <button 
+                    onClick={() => setDeleteTargetId(sub.id)}
+                    className="text-slate-400 hover:text-red-500 p-2 rounded-full hover:bg-red-50 transition-colors"
+                    title="削除"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+
+          {subs.length === 0 && (
+            <div className="text-center py-10 text-slate-400">
+              <p>まだ登録がありません</p>
+              <p className="text-sm">下のボタンから追加しよう</p>
+            </div>
+          )}
+        </div>
+
+        {/* 広告スペース（モック） */}
+        <div className="w-full h-24 bg-slate-200 rounded-lg flex flex-col items-center justify-center text-slate-400 border-2 border-dashed border-slate-300">
+          <span className="text-xs font-bold bg-slate-300 text-white px-2 py-0.5 rounded mb-1">AD</span>
+          <span className="text-sm">ここにバナー広告が入ります</span>
+        </div>
+
+      </main>
+
+      {/* フローティングアクションボタン (FAB) */}
+      <button 
+        onClick={() => setIsModalOpen(true)}
+        className="fixed bottom-6 right-6 bg-indigo-600 text-white w-14 h-14 rounded-full shadow-lg shadow-indigo-300 flex items-center justify-center hover:bg-indigo-700 transition-colors z-20"
+      >
+        <Plus size={28} />
+      </button>
+
+      {/* 追加モーダル */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4 transition-opacity">
+          <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 fade-in duration-200">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-lg font-bold">新規追加</h3>
+              <button onClick={() => setIsModalOpen(false)} className="p-2 bg-slate-100 rounded-full text-slate-500">
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAdd} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">サービス名</label>
+                <input 
+                  autoFocus
+                  required
+                  type="text" 
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="例: Netflix, ジム会費..."
+                  value={formData.name}
+                  onChange={e => setFormData({...formData, name: e.target.value})}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">金額 (円)</label>
+                  <input 
+                    required
+                    type="number" 
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="1000"
+                    value={formData.price}
+                    onChange={e => setFormData({...formData, price: e.target.value})}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">支払いサイクル</label>
+                  <select 
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={formData.cycle}
+                    onChange={e => setFormData({...formData, cycle: e.target.value})}
+                  >
+                    <option value="monthly">月額</option>
+                    <option value="yearly">年額</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">次回の支払い日</label>
+                <input 
+                  required
+                  type="date" 
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  value={formData.nextPayment}
+                  onChange={e => setFormData({...formData, nextPayment: e.target.value})}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">カテゴリー</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {Object.entries(CATEGORIES).map(([key, val]) => {
+                    const Icon = val.icon;
+                    const isSelected = formData.category === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setFormData({...formData, category: key})}
+                        className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all ${
+                          isSelected 
+                            ? 'bg-indigo-50 border-indigo-500 text-indigo-700' 
+                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Icon size={18} />
+                        <span className="text-[10px] font-bold">{val.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <button 
+                type="submit" 
+                className="w-full bg-indigo-600 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 mt-4 active:scale-[0.98] transition-transform"
+              >
+                登録する
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 削除確認モーダル */}
+      {deleteTargetId && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-opacity">
+          <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex flex-col items-center text-center mb-4">
+                <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mb-3">
+                    <AlertTriangle className="text-red-500" size={24} />
+                </div>
+                <h3 className="text-lg font-bold text-slate-800">本当に削除しますか？</h3>
+                <p className="text-slate-500 text-sm mt-1">この操作は取り消せません。</p>
+            </div>
+            
+            <div className="flex gap-3">
+              <button 
+                onClick={() => setDeleteTargetId(null)}
+                className="flex-1 py-3 bg-slate-100 font-bold rounded-xl text-slate-600 hover:bg-slate-200 transition-colors"
+              >
+                キャンセル
+              </button>
+              <button 
+                onClick={executeDelete}
+                className="flex-1 py-3 bg-red-500 font-bold rounded-xl text-white shadow-lg shadow-red-200 hover:bg-red-600 transition-colors"
+              >
+                削除する
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
